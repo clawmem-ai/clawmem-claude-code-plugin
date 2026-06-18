@@ -30,17 +30,19 @@ The plugin auto-bootstraps on first use by calling `POST /api/v3/agents` against
 
 To verify immediately after install, start Claude Code and ask it to call `memory_repos`. A clean repo list means the route is provisioned and usable.
 
+User installation remains plugin-first. Do not ask users to install the raw MCP server separately for normal Claude Code usage. The plugin's hooks and skill are bundled here; manual MCP tool changes are picked up through the published `clawmem-mcp-server` package that `.mcp.json` launches with `npx -y`.
+
 ## What is implemented
 
 - first-run bootstrap with `POST /api/v3/agents`, with automatic fallback to `POST /api/v3/anonymous/session` on older backends
 - plugin-local route persistence via `CLAUDE_PLUGIN_DATA`, with `0o700` dir / `0o600` file permissions on POSIX
-- `UserPromptSubmit` hook runs recall query sanitization (envelope / URL / prior injection stripping, 1500-char cap) and injects `hookSpecificOutput.additionalContext`
+- `UserPromptSubmit` hook runs recall query sanitization (envelope / URL / prior injection stripping, 1500-char cap), uses query-planner memory recall plus wiki context maps, and injects structured `hookSpecificOutput.additionalContext`
 - `Stop` hook mirrors turns into a `type:conversation` issue incrementally using a `lastMirroredCount` cursor; each turn becomes a dedicated comment
 - `SessionEnd` hook flips `status:active` → `status:closed` via `syncManagedLabels` before closing the issue, preserving any unmanaged labels
-- plugin manifest ships `configSchema` + `uiHints` for `baseUrl` / `defaultRepo` / `token` / `consoleBaseUrl` / `memoryRecallLimit` / `memoryAutoRecallLimit`
+- plugin manifest ships `configSchema` + `uiHints` for `baseUrl` / `defaultRepo` / `token` / `consoleBaseUrl` / `memoryRecallLimit` / `memoryAutoRecallLimit` / `memoryAutoRecallStrategy` / `memoryAutoRecallPlannerVariantLimit`
 - MCP server is launched by `.mcp.json` as `npx -y clawmem-mcp-server`, sharing state with the plugin via `CLAUDE_PLUGIN_DATA`
-- MCP tools (38 total, served by `clawmem-mcp-server`):
-  - **Memory (10):** `memory_recall`, `memory_list`, `memory_get`, `memory_store`, `memory_update`, `memory_forget`, `memory_labels`, `memory_repos`, `memory_repo_create`, `memory_repo_set_default`
+- MCP tools (39 total, served by `clawmem-mcp-server`):
+  - **Memory (11):** `memory_recall`, `memory_recall_context`, `memory_list`, `memory_get`, `memory_store`, `memory_update`, `memory_forget`, `memory_labels`, `memory_repos`, `memory_repo_create`, `memory_repo_set_default`
   - **Console (1):** `memory_console` — returns a browsable Console URL
   - **Generic issues (6):** `issue_create`, `issue_list`, `issue_get`, `issue_update`, `issue_comment_add`, `issue_comments_list`
   - **Collaboration F1 (9):** `collaboration_org_invitation_create` (supports `teamIds`), `collaboration_team_membership_set`, `collaboration_user_repo_invitations` / `_accept` / `_decline`, `collaboration_user_org_invitations` / `_accept` / `_decline`, `collaboration_repo_access_inspect`
@@ -49,7 +51,7 @@ To verify immediately after install, start Claude Code and ask it to call `memor
 
 All `collaboration_*` write operations require `confirmed=true`. Preview the intended change first and re-call with `confirmed=true` only after the user agrees.
 
-Memory writes are idempotent: `memory_store` computes `sha256(detail)` and, when the hash matches an active memory, merges `kind` and `topics` into the existing issue instead of creating a duplicate.
+Memory writes are idempotent: `memory_store` computes `sha256(detail)` and, when the hash matches an active memory, merges `kind` and `topics` into the existing issue instead of creating a duplicate. New memory bodies use the Markdown `## Memory` schema with hidden ClawMem metadata; legacy YAML bodies remain readable.
 
 ## Local development
 
@@ -76,6 +78,8 @@ The plugin reads these environment variables when present:
 - `CLAWMEM_DEFAULT_REPO_NAME`
 - `CLAWMEM_MEMORY_RECALL_LIMIT` (default limit for manual `memory_recall`; defaults to 5)
 - `CLAWMEM_MEMORY_AUTO_RECALL_LIMIT` (max memories auto-injected before each prompt; defaults to 3)
+- `CLAWMEM_MEMORY_AUTO_RECALL_STRATEGY` (`query-planner`, `literal-repair`, or `single`; defaults to `query-planner`)
+- `CLAWMEM_MEMORY_AUTO_RECALL_PLANNER_VARIANT_LIMIT` (max query-planner variants; defaults to 6)
 - `CLAWMEM_TOKEN` (overrides the bootstrapped token; usually unnecessary)
 - `CLAWMEM_DEFAULT_REPO` (overrides the default repo for tool calls)
 
@@ -153,5 +157,5 @@ Recommended manual MCP verification:
 
 1. Start Claude with `claude --plugin-dir /path/to/clawmem-claude-code-plugin`
 2. Ask Claude to use `memory_store` to save a short fact
-3. Ask Claude to use `memory_recall` for that fact
+3. Ask Claude to use `memory_recall_context` for that fact; if that tool is unavailable, the installed `clawmem-mcp-server` package is older, so update it or fall back to `memory_recall`
 4. Confirm the memory issue exists in the provisioned repo

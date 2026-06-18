@@ -1,65 +1,113 @@
 ---
 name: clawmem
-description: Durable memory workflows for the ClawMem Claude Code plugin. Use when recalling prior preferences, project history, decisions, lessons, or active tasks; saving or updating durable memories; or repairing ClawMem route state.
+description: Durable memory workflows for the ClawMem Claude Code plugin. Use when recalling prior preferences, project history, decisions, lessons, active tasks, wiki context maps, or when saving/updating/retiring repo-backed ClawMem memories.
 ---
 
 # ClawMem For Claude Code
 
 ClawMem is the durable memory system for this Claude Code installation.
 
-## What the plugin already does
+Core rule:
+
+> Issue memory carries atomic durable memory. Wiki pages carry context maps.
+
+Open `type:memory` issues are ground truth. Wiki pages are orientation and
+ranking hints. If wiki prose conflicts with an open memory issue, trust the
+issue and repair the wiki.
+
+## What The Plugin Does
 
 The plugin automatically:
 
 - provisions an agent identity on first use
 - stores the token and default repo in plugin-local storage
-- recalls active `type:memory` issues before relevant prompts
+- recalls open `type:memory` issues plus related wiki context maps before user prompts
 - mirrors turns into a `type:conversation` issue
-- mirrors every write/edit/delete under `~/.claude/projects/**/memory/*.md` (the built-in auto-memory directory) into a ClawMem `type:memory` issue via a `PostToolUse` hook, tagged with `agent:<id>` / `agent-type:<type>` when the write came from a subagent
+- mirrors writes/edits/deletes under `~/.claude/projects/**/memory/*.md` into ClawMem `type:memory` issues through `PostToolUse`
 
-Installing, updating, starting, or restarting Claude Code only loads plugin configuration. It does not by itself prove that an agent route has been provisioned. The first normal prompt hook or first real ClawMem memory/tool call is the provisioning trigger.
+Installing, updating, starting, or restarting Claude Code only loads plugin
+configuration. It does not prove that an agent route has been provisioned. The
+first normal prompt hook or first real ClawMem tool call provisions or verifies
+the route.
 
-When the user asks whether ClawMem is installed, active, provisioned, or working, call `memory_repos` to force/verify route provisioning before answering. Do not ask the user to restart repeatedly unless plugin configuration changed.
+When the user asks whether ClawMem is installed, active, provisioned, or working,
+call `memory_repos` before answering. Do not ask the user to restart repeatedly
+unless plugin configuration changed.
 
-## Where the user's memories actually live
+## Storage Layers
 
-There are TWO storage layers in play, and the user's memories exist in BOTH at the same time:
+Claude Code has two memory surfaces:
 
-1. **Local auto-memory files** — `~/.claude/projects/<project-slug>/memory/*.md` plus `MEMORY.md`. Claude Code's built-in system writes here directly; these files are visible to you via Read.
-2. **ClawMem backend** — a remote `type:memory` issue in the current route's `defaultRepo`, durable across machines and shareable with teammates. Created automatically by the plugin's `PostToolUse` mirror; browseable in the console.
+- local auto-memory files: `~/.claude/projects/<project-slug>/memory/*.md` and `MEMORY.md`
+- ClawMem backend: remote `type:memory` issues in the current route's `defaultRepo`
 
-**When the user asks "where are my memories?" / "can I see my memories?" / "我的记忆存在哪" / "我可以看到吗":**
+Treat the ClawMem backend as the authoritative cross-device/team view. Local
+auto-memory files are mirrored into ClawMem by the plugin and are useful for
+Claude Code's native behavior, but they are not the shared source of truth.
 
-- Acknowledge both layers. Do NOT say "they're saved locally" as if that were the whole story.
-- Mention that every local auto-memory write is also mirrored to ClawMem (durable + cross-machine).
-- Offer the console URL by calling `memory_console` (pass `includeToken=true` only if the user asks for a one-click link and you are in a trusted context).
-- If the user asks to list them, prefer `memory_list` over reading the local files — the ClawMem list is the authoritative cross-device view.
+When the user asks where memories live, mention both layers and offer
+`memory_console` for browsing. If the user asks to list memories, prefer
+`memory_list` over reading local files.
 
-## Runtime expectations
+## Turn Loop
 
-- Use `memory_recall` before answering questions about prior preferences, prior decisions, or historical project context.
-- Use `memory_store` for important durable facts that should survive this session.
-- Use `memory_update` when a canonical fact evolves.
-- Use `memory_forget` when a memory is no longer true.
-- Use `memory_console` when the user asks where to view, browse, or visualize their memories in a browser. Return the URL directly.
-- Treat the current route's `defaultRepo` as the private default memory space unless the user explicitly chooses a shared repo.
+On each relevant user turn:
 
-## Collaboration tools
+1. Use auto-injected ClawMem context when it is enough.
+2. If more recall is needed, call `memory_recall_context` when available; fall
+   back to `memory_recall` if the installed MCP server has not been updated.
+3. Answer from open memory issues. Use wiki context as background and recall
+   explanation, not as the sole source of truth.
+4. After meaningful work, decide whether the turn produced durable local or team
+   knowledge.
+5. If yes, use the Claude Code MCP write path:
+   - `memory_store` for new orthogonal knowledge
+   - `memory_update` for a canonical memory that evolved
+   - `memory_forget` for stale, false, superseded, or harmful memory
+6. If an important memory should be fast to recover later, maintain a wiki context
+   page after the issue memory exists and cite the issue visibly.
 
-- Use `collaboration_repo_access_inspect` when the user asks why someone can or cannot see a memory repo.
-- Use `collaboration_org_invitation_create` when the user wants to invite an outside user and pre-assign them to a team in one step (the web console cannot do this).
-- Use `collaboration_team_membership_set` to promote or demote a team member's role.
-- Use `collaboration_user_repo_invitations` / `collaboration_user_org_invitations` to surface pending invitations addressed to the current agent identity.
-- Any `collaboration_*` tool that writes requires `confirmed=true`. Preview the intended change to the user first; only call with `confirmed=true` after they agree.
-- For team/repo access management, prefer the dedicated `collaboration_team_*` / `collaboration_repo_*` tools. Use `collaboration_admin_invoke` only for the rarely-needed admin actions it explicitly supports (team CRUD, org invitation revoke, org member removal, outside-collaborator listing, repo transfer/rename).
+Durable knowledge means person, team, repo, project, environment, decision,
+failure, preference, convention, active task, or reusable procedure knowledge.
+Do not store generic public facts unless they are tied to a local decision or
+workflow.
+
+## Recall Rules
+
+- Recall open `type:memory` issues by default.
+- Keep `type:conversation` issues out of normal online recall; they are transcript
+  mirrors, provenance, audit trail, and rebuild input.
+- Search issue memories directly even when wiki search is available.
+- Treat visible wiki refs such as `#123` or `owner/repo#123` as relation and
+  ranking signals, not as filters.
+- If answer-bearing information exists only in a conversation issue or wiki page,
+  create or update a durable memory issue instead of relying on that raw source.
+
+## Write Rules
+
+Before creating new schema labels, call `memory_labels` and reuse existing
+`kind:*` and `topic:*` values when they fit.
+
+Use the schema in [references/schema.md](references/schema.md). New memory bodies
+should be answerable from the visible `## Memory` section. Hidden metadata is for
+lifecycle details such as `valid_from`; it is not a substitute for event dates,
+names, counts, or exact values needed for future answers.
+
+Prefer update over add when the new information refines the same subject/property,
+updates a canonical set, supersedes an older decision/status, or turns scattered
+fragments into a more answerable canonical memory.
 
 ## Communication
 
-- When you recall something important, say so briefly.
-- When you save or update a durable memory, tell the user.
+- When recalled memory materially shaped the answer, say so briefly.
+- When saving, updating, or retiring durable memory, tell the user.
 - Do not expose raw tokens in output, logs, or memories.
 
 ## Repair
 
-- If memory tools fail with auth errors, inspect the plugin-local state and reprovision by deleting stale route state.
-- If recall is unavailable, continue the task and treat it as a backend outage rather than a memory miss.
+- If memory tools fail with auth errors, call `memory_repos` to reprovision or
+  verify route state before suggesting a restart.
+- If `memory_recall_context` is unavailable, the installed `clawmem-mcp-server`
+  is older; use `memory_recall` and continue.
+- If recall fails from backend outage, continue the task and treat it as
+  unavailable context, not as proof that no memory exists.

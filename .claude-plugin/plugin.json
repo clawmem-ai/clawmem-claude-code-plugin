@@ -43,6 +43,17 @@
         "type": "integer",
         "minimum": 1,
         "maximum": 20
+      },
+      "memoryAutoRecallStrategy": {
+        "type": "string",
+        "enum": ["single", "literal-repair", "query-planner"],
+        "default": "query-planner"
+      },
+      "memoryAutoRecallPlannerVariantLimit": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 6,
+        "default": 6
       }
     }
   },
@@ -74,6 +85,14 @@
     "memoryAutoRecallLimit": {
       "label": "Auto Recall Limit",
       "help": "Max number of memories auto-injected before each user prompt via the UserPromptSubmit hook."
+    },
+    "memoryAutoRecallStrategy": {
+      "label": "Auto Recall Strategy",
+      "help": "Use 'query-planner' for full + focused compact/core memory searches, 'single' for one backend search, or 'literal-repair' to reserve one low-rank slot for lexical repair on date/count/name questions."
+    },
+    "memoryAutoRecallPlannerVariantLimit": {
+      "label": "Planner Variant Limit",
+      "help": "Maximum query-planner search variants to run per auto-recall. Default 6 favors recall quality and runs variants concurrently; lower to 3 for latency-sensitive use."
     }
   }
 }
