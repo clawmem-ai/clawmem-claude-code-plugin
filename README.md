@@ -30,6 +30,8 @@ The plugin auto-bootstraps on first use by calling `POST /api/v3/agents` against
 
 To verify immediately after install, start Claude Code and ask it to call `memory_repos`. A clean repo list means the route is provisioned and usable.
 
+User installation remains plugin-first. Do not ask users to install the raw MCP server separately for normal Claude Code usage. The plugin's hooks and skill are bundled here; manual MCP tool changes are picked up through the published `clawmem-mcp-server` package that `.mcp.json` launches with `npx -y`.
+
 ## What is implemented
 
 - first-run bootstrap with `POST /api/v3/agents`, with automatic fallback to `POST /api/v3/anonymous/session` on older backends
@@ -155,5 +157,5 @@ Recommended manual MCP verification:
 
 1. Start Claude with `claude --plugin-dir /path/to/clawmem-claude-code-plugin`
 2. Ask Claude to use `memory_store` to save a short fact
-3. Ask Claude to use `memory_recall` for that fact
+3. Ask Claude to use `memory_recall_context` for that fact; if that tool is unavailable, the installed `clawmem-mcp-server` package is older, so update it or fall back to `memory_recall`
 4. Confirm the memory issue exists in the provisioned repo
