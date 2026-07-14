@@ -34,6 +34,11 @@ When the user asks whether ClawMem is installed, active, provisioned, or working
 call `memory_repos` before answering. Do not ask the user to restart repeatedly
 unless plugin configuration changed.
 
+The bundled Claude Code profile intentionally exposes the memory and Wiki
+execution surface, not generic issue or collaboration administration tools.
+Those remain available only from an explicit MCP-only
+`CLAWMEM_TOOL_PROFILE=full` installation.
+
 ## Storage Layers
 
 Claude Code has two memory surfaces:
@@ -65,7 +70,10 @@ On each relevant user turn:
    - `memory_update` for a canonical memory that evolved
    - `memory_forget` for stale, false, superseded, or harmful memory
 6. If an important memory should be fast to recover later, maintain a wiki context
-   page after the issue memory exists and cite the issue visibly.
+   page after the issue memory exists and cite the issue visibly. Use
+   `memory_wiki_get` to inspect it, then `memory_wiki_upsert` with
+   `confirmed=true` to write a compact map; include the existing `sha` when
+   replacing a page already read.
 
 Durable knowledge means person, team, repo, project, environment, decision,
 failure, preference, convention, active task, or reusable procedure knowledge.
@@ -109,5 +117,8 @@ fragments into a more answerable canonical memory.
   verify route state before suggesting a restart.
 - If `memory_recall_context` is unavailable, the installed `clawmem-mcp-server`
   is older; use `memory_recall` and continue.
+- If a Wiki update conflicts, fetch the page with `memory_wiki_get`, reconcile
+  the compact context map with the current issue memories, and retry with its
+  latest `sha`. Do not replace the issue memory with unsupported Wiki prose.
 - If recall fails from backend outage, continue the task and treat it as
   unavailable context, not as proof that no memory exists.

@@ -1,6 +1,6 @@
 {
   "name": "clawmem-claude-code-plugin",
-  "version": "0.1.0",
+  "version": "0.2.1",
   "description": "ClawMem durable memory plugin for Claude Code.",
   "author": {
     "name": "ClawMem AI"

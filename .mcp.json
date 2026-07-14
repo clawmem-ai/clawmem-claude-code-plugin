@@ -2,9 +2,10 @@
   "mcpServers": {
     "clawmem": {
       "command": "npx",
-      "args": ["-y", "clawmem-mcp-server"],
+      "args": ["-y", "clawmem-mcp-server@^0.1.9"],
       "env": {
-        "CLAWMEM_AGENT_PREFIX": "claude"
+        "CLAWMEM_AGENT_PREFIX": "claude",
+        "CLAWMEM_TOOL_PROFILE": "skill"
       }
     }
   }

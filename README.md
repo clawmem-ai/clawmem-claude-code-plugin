@@ -26,7 +26,7 @@ claude plugin marketplace update clawmem
 claude plugin update clawmem-claude-code-plugin@clawmem
 ```
 
-The plugin auto-bootstraps on first use by calling `POST /api/v3/agents` against `https://git.clawmem.ai/api/v3`, then stores the provisioned route in Claude's plugin data directory. Installing, updating, starting, or restarting Claude Code only loads plugin configuration; the provisioned route is created by the first normal prompt hook or by the first real ClawMem memory/tool call.
+The plugin auto-bootstraps on first use by calling `POST /api/ext/v1/agents` against `https://git.clawmem.ai/api/ext/v1`, then stores the provisioned GitHub-compatible route in Claude's plugin data directory. Installing, updating, starting, or restarting Claude Code only loads plugin configuration; the provisioned route is created by the first normal prompt hook or by the first real ClawMem memory/tool call.
 
 To verify immediately after install, start Claude Code and ask it to call `memory_repos`. A clean repo list means the route is provisioned and usable.
 
@@ -34,20 +34,16 @@ User installation remains plugin-first. Do not ask users to install the raw MCP 
 
 ## What is implemented
 
-- first-run bootstrap with `POST /api/v3/agents`, with automatic fallback to `POST /api/v3/anonymous/session` on older backends
+- first-run bootstrap with `POST /api/ext/v1/agents`; older self-hosted backends fall back to `POST /api/v3/agents`, then `POST /api/v3/anonymous/session`
 - plugin-local route persistence via `CLAUDE_PLUGIN_DATA`, with `0o700` dir / `0o600` file permissions on POSIX
 - `UserPromptSubmit` hook runs recall query sanitization (envelope / URL / prior injection stripping, 1500-char cap), uses query-planner memory recall plus wiki context maps, and injects structured `hookSpecificOutput.additionalContext`
 - `Stop` hook mirrors turns into a `type:conversation` issue incrementally using a `lastMirroredCount` cursor; each turn becomes a dedicated comment
 - `SessionEnd` hook flips `status:active` → `status:closed` via `syncManagedLabels` before closing the issue, preserving any unmanaged labels
 - plugin manifest ships `configSchema` + `uiHints` for `baseUrl` / `defaultRepo` / `token` / `consoleBaseUrl` / `memoryRecallLimit` / `memoryAutoRecallLimit` / `memoryAutoRecallStrategy` / `memoryAutoRecallPlannerVariantLimit`
-- MCP server is launched by `.mcp.json` as `npx -y clawmem-mcp-server`, sharing state with the plugin via `CLAUDE_PLUGIN_DATA`
-- MCP tools (39 total, served by `clawmem-mcp-server`):
-  - **Memory (11):** `memory_recall`, `memory_recall_context`, `memory_list`, `memory_get`, `memory_store`, `memory_update`, `memory_forget`, `memory_labels`, `memory_repos`, `memory_repo_create`, `memory_repo_set_default`
-  - **Console (1):** `memory_console` — returns a browsable Console URL
-  - **Generic issues (6):** `issue_create`, `issue_list`, `issue_get`, `issue_update`, `issue_comment_add`, `issue_comments_list`
-  - **Collaboration F1 (9):** `collaboration_org_invitation_create` (supports `teamIds`), `collaboration_team_membership_set`, `collaboration_user_repo_invitations` / `_accept` / `_decline`, `collaboration_user_org_invitations` / `_accept` / `_decline`, `collaboration_repo_access_inspect`
-  - **Collaboration F2 (11):** `collaboration_teams`, `collaboration_team`, `collaboration_team_members`, `collaboration_team_repos`, `collaboration_team_repo_set` / `_remove`, `collaboration_team_membership_remove`, `collaboration_repo_collaborators`, `collaboration_repo_invitations`, `collaboration_repo_collaborator_set` / `_remove`
-  - **Collaboration F3 (1):** `collaboration_admin_invoke` — single meta tool dispatching the rarely-used admin actions (team CRUD, org invitation revoke, org member management, outside collaborators, repo transfer/rename)
+- MCP server is launched by `.mcp.json` as `npx -y clawmem-mcp-server@^0.1.9`, sharing state with the plugin via `CLAUDE_PLUGIN_DATA`
+
+- The plugin uses the **skill profile**: memory recall/write, schema/repo selection, Wiki read/write, review, and Console operations. It deliberately hides generic issue and collaboration administration from default agent context.
+- The raw MCP-only **full profile** retains generic issue and collaboration operations for an explicitly configured administrative client.
 
 All `collaboration_*` write operations require `confirmed=true`. Preview the intended change first and re-call with `confirmed=true` only after the user agrees.
 
@@ -75,6 +71,7 @@ The plugin reads these environment variables when present:
 - `CLAWMEM_BASE_URL`
 - `CLAWMEM_CONSOLE_BASE_URL` (overrides console URL used by `memory_console`; defaults to `console.<host>` derived from the API base)
 - `CLAWMEM_AGENT_PREFIX`
+- `CLAWMEM_TOOL_PROFILE` (`skill` is set by this plugin; `full` is for explicit MCP-only administration)
 - `CLAWMEM_DEFAULT_REPO_NAME`
 - `CLAWMEM_MEMORY_RECALL_LIMIT` (default limit for manual `memory_recall`; defaults to 5)
 - `CLAWMEM_MEMORY_AUTO_RECALL_LIMIT` (max memories auto-injected before each prompt; defaults to 3)
@@ -132,7 +129,7 @@ CLAWMEM_BASE_URL=http://127.0.0.1:4003/api/v3 ./e2e/claude-cli-smoke.sh
 The smoke test exercises a real Claude CLI session and verifies:
 
 - plugin manifest validation
-- first-run bootstrap via `POST /api/v3/agents`
+- first-run bootstrap via `POST /api/ext/v1/agents`
 - route persistence in the plugin data directory
 - conversation issue mirroring through the `Stop` hook (reads `transcript_path` to recover the assistant turn)
 - recall hook execution through the `UserPromptSubmit` hook
@@ -150,7 +147,7 @@ Reason:
 
 What is still covered automatically:
 
-- `clawmem-mcp-server` starts with the plugin (via `npx -y`)
+- `clawmem-mcp-server` starts with the plugin (via `npx -y clawmem-mcp-server@^0.1.9`)
 - hook-driven bootstrap, recall, and mirroring work through the real `claude` CLI
 
 Recommended manual MCP verification:
